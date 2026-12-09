@@ -60,12 +60,13 @@ httpcore2==2.12.0
     # via httpx2
 httpx==0.28.1
     # via httpx-aiohttp
-    # via respx
 httpx-aiohttp==0.2.0
     # via cerebras-cloud-sdk
 httpx2==2.12.0
     # via cerebras-cloud-sdk
     # via httpx-aiohttp
+    # via httpx2-respx
+httpx2-respx==1.1.1
 humanize==4.13.0
     # via nox
 hyperframe==6.1.0
@@ -117,14 +118,11 @@ pytest==9.2.0
     # via pytest-asyncio
     # via pytest-xdist
 pytest-asyncio==1.5.0
-pytest-httpx2==1.0.0
 pytest-xdist==3.8.0
 python-dateutil==2.9.0.post0
     # via time-machine
 python-discovery==1.9.7
     # via virtualenv
-respx==0.22.0
-    # via pytest-httpx2
 rich==14.2.0
 ruff==0.14.13
 six==1.17.0

@@ -48,8 +48,7 @@ managed = true
 dev-dependencies = [
     "pyright==1.1.399",
     "mypy==1.17",
-    "respx",
-    "pytest-httpx2",
+    "httpx2-respx>=1.1.1",
     "pytest",
     "pytest-asyncio",
     "ruff",
@@ -137,10 +136,6 @@ addopts = "--tb=short -n auto"
 xfail_strict = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
-# pytest-httpx2's entry point doesn't register its marker, so declare it here.
-markers = [
-  "httpx2(*, assert_all_called=..., assert_all_mocked=..., base_url=...): configure the httpx2_mock fixture",
-]
 filterwarnings = [
   "error"
 ]

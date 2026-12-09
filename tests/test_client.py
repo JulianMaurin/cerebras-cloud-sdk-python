@@ -14,11 +14,10 @@ from typing import Any, Union, TypeVar, Callable, Iterable, Iterator, Optional, 
 from unittest import mock
 from typing_extensions import AsyncIterator, override
 
-import httpx
 import httpx2
 import pytest
-from respx import MockRouter
 from pydantic import ValidationError
+from httpx2_respx import MockRouter
 
 from cerebras.cloud.sdk import Cerebras, AsyncCerebras, APIResponseValidationError
 from cerebras.cloud.sdk._types import Omit
@@ -53,8 +52,8 @@ def _low_retry_timeout(*_args: Any, **_kwargs: Any) -> float:
     return 0.1
 
 
-def mirror_request_content(request: httpx.Request) -> httpx.Response:
-    return httpx.Response(200, content=request.content)
+def mirror_request_content(request: httpx2.Request) -> httpx2.Response:
+    return httpx2.Response(200, content=request.content)
 
 
 # note: we can't use the httpx2.MockTransport class as it consumes the request
@@ -113,19 +112,19 @@ def _get_open_connections(client: Cerebras | AsyncCerebras) -> int:
 
 
 class TestCerebras:
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_raw_response(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
-        httpx2_mock.post("/foo").mock(return_value=httpx.Response(200, json={"foo": "bar"}))
+    @pytest.mark.respx(base_url=base_url)
+    def test_raw_response(self, respx_mock: MockRouter, client: Cerebras) -> None:
+        respx_mock.post("/foo").mock(return_value=httpx2.Response(200, json={"foo": "bar"}))
 
         response = client.post("/foo", cast_to=httpx2.Response)
         assert response.status_code == 200
         assert isinstance(response, httpx2.Response)
         assert response.json() == {"foo": "bar"}
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_raw_response_for_binary(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
-        httpx2_mock.post("/foo").mock(
-            return_value=httpx.Response(200, headers={"Content-Type": "application/binary"}, content='{"foo": "bar"}')
+    @pytest.mark.respx(base_url=base_url)
+    def test_raw_response_for_binary(self, respx_mock: MockRouter, client: Cerebras) -> None:
+        respx_mock.post("/foo").mock(
+            return_value=httpx2.Response(200, headers={"Content-Type": "application/binary"}, content='{"foo": "bar"}')
         )
 
         response = client.post("/foo", cast_to=httpx2.Response)
@@ -586,9 +585,9 @@ class TestCerebras:
             b"",
         ]
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_binary_content_upload(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
-        httpx2_mock.post("/upload").mock(side_effect=mirror_request_content)
+    @pytest.mark.respx(base_url=base_url)
+    def test_binary_content_upload(self, respx_mock: MockRouter, client: Cerebras) -> None:
+        respx_mock.post("/upload").mock(side_effect=mirror_request_content)
 
         file_content = b"Hello, this is a test file."
 
@@ -630,9 +629,9 @@ class TestCerebras:
             assert response.content == file_content
             assert counter.value == 1
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_binary_content_upload_with_body_is_deprecated(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
-        httpx2_mock.post("/upload").mock(side_effect=mirror_request_content)
+    @pytest.mark.respx(base_url=base_url)
+    def test_binary_content_upload_with_body_is_deprecated(self, respx_mock: MockRouter, client: Cerebras) -> None:
+        respx_mock.post("/upload").mock(side_effect=mirror_request_content)
 
         file_content = b"Hello, this is a test file."
 
@@ -650,22 +649,22 @@ class TestCerebras:
         assert response.request.headers["Content-Type"] == "application/octet-stream"
         assert response.content == file_content
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_basic_union_response(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    def test_basic_union_response(self, respx_mock: MockRouter, client: Cerebras) -> None:
         class Model1(BaseModel):
             name: str
 
         class Model2(BaseModel):
             foo: str
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, json={"foo": "bar"}))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, json={"foo": "bar"}))
 
         response = client.get("/foo", cast_to=cast(Any, Union[Model1, Model2]))
         assert isinstance(response, Model2)
         assert response.foo == "bar"
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_union_response_different_types(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    def test_union_response_different_types(self, respx_mock: MockRouter, client: Cerebras) -> None:
         """Union of objects with the same field name using a different type"""
 
         class Model1(BaseModel):
@@ -674,20 +673,20 @@ class TestCerebras:
         class Model2(BaseModel):
             foo: str
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, json={"foo": "bar"}))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, json={"foo": "bar"}))
 
         response = client.get("/foo", cast_to=cast(Any, Union[Model1, Model2]))
         assert isinstance(response, Model2)
         assert response.foo == "bar"
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, json={"foo": 1}))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, json={"foo": 1}))
 
         response = client.get("/foo", cast_to=cast(Any, Union[Model1, Model2]))
         assert isinstance(response, Model1)
         assert response.foo == 1
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_non_application_json_content_type_for_json_data(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    def test_non_application_json_content_type_for_json_data(self, respx_mock: MockRouter, client: Cerebras) -> None:
         """
         Response that sets Content-Type to something other than application/json but returns json data
         """
@@ -695,8 +694,8 @@ class TestCerebras:
         class Model(BaseModel):
             foo: int
 
-        httpx2_mock.get("/foo").mock(
-            return_value=httpx.Response(
+        respx_mock.get("/foo").mock(
+            return_value=httpx2.Response(
                 200,
                 content=json.dumps({"foo": 2}),
                 headers={"Content-Type": "application/text"},
@@ -813,12 +812,12 @@ class TestCerebras:
             assert not test_client.is_closed()
         assert test_client.is_closed()
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_client_response_validation_error(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    def test_client_response_validation_error(self, respx_mock: MockRouter, client: Cerebras) -> None:
         class Model(BaseModel):
             foo: str
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, json={"foo": {"invalid": True}}))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, json={"foo": {"invalid": True}}))
 
         with pytest.raises(APIResponseValidationError) as exc:
             client.get("/foo", cast_to=Model)
@@ -829,12 +828,12 @@ class TestCerebras:
         with pytest.raises(TypeError, match=r"max_retries cannot be None"):
             Cerebras(base_url=base_url, api_key=api_key, _strict_response_validation=True, max_retries=cast(Any, None))
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_received_text_for_expected_json(self, httpx2_mock: MockRouter) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    def test_received_text_for_expected_json(self, respx_mock: MockRouter) -> None:
         class Model(BaseModel):
             name: str
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, text="my-custom-format"))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, text="my-custom-format"))
 
         strict_client = Cerebras(base_url=base_url, api_key=api_key, _strict_response_validation=True)
 
@@ -880,9 +879,9 @@ class TestCerebras:
         assert calculated == pytest.approx(timeout, 0.5 * 0.875)  # pyright: ignore[reportUnknownMemberType]
 
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_retrying_timeout_errors_doesnt_leak(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
-        httpx2_mock.post("/v1/chat/completions").mock(side_effect=httpx2.TimeoutException("Test timeout error"))
+    @pytest.mark.respx(base_url=base_url)
+    def test_retrying_timeout_errors_doesnt_leak(self, respx_mock: MockRouter, client: Cerebras) -> None:
+        respx_mock.post("/v1/chat/completions").mock(side_effect=httpx2.TimeoutException("Test timeout error"))
 
         with pytest.raises(APITimeoutError):
             client.chat.completions.with_streaming_response.create(
@@ -902,9 +901,9 @@ class TestCerebras:
         assert _get_open_connections(client) == 0
 
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_retrying_status_errors_doesnt_leak(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
-        httpx2_mock.post("/v1/chat/completions").mock(return_value=httpx.Response(500))
+    @pytest.mark.respx(base_url=base_url)
+    def test_retrying_status_errors_doesnt_leak(self, respx_mock: MockRouter, client: Cerebras) -> None:
+        respx_mock.post("/v1/chat/completions").mock(return_value=httpx2.Response(500))
 
         with pytest.raises(APIStatusError):
             client.chat.completions.with_streaming_response.create(
@@ -924,20 +923,20 @@ class TestCerebras:
 
     @pytest.mark.parametrize("failures_before_success", [0, 2, 4])
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_retries_taken(self, client: Cerebras, failures_before_success: int, httpx2_mock: MockRouter) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    def test_retries_taken(self, client: Cerebras, failures_before_success: int, respx_mock: MockRouter) -> None:
         client = client.with_options(max_retries=4)
 
         nb_retries = 0
 
-        def retry_handler(_request: httpx.Request) -> httpx.Response:
+        def retry_handler(_request: httpx2.Request) -> httpx2.Response:
             nonlocal nb_retries
             if nb_retries < failures_before_success:
                 nb_retries += 1
-                return httpx.Response(500)
-            return httpx.Response(200)
+                return httpx2.Response(500)
+            return httpx2.Response(200)
 
-        httpx2_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
+        respx_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
 
         response = client.chat.completions.with_raw_response.create(
             messages=[
@@ -958,22 +957,22 @@ class TestCerebras:
 
     @pytest.mark.parametrize("failures_before_success", [0, 2, 4])
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     def test_omit_retry_count_header(
-        self, client: Cerebras, failures_before_success: int, httpx2_mock: MockRouter
+        self, client: Cerebras, failures_before_success: int, respx_mock: MockRouter
     ) -> None:
         client = client.with_options(max_retries=4)
 
         nb_retries = 0
 
-        def retry_handler(_request: httpx.Request) -> httpx.Response:
+        def retry_handler(_request: httpx2.Request) -> httpx2.Response:
             nonlocal nb_retries
             if nb_retries < failures_before_success:
                 nb_retries += 1
-                return httpx.Response(500)
-            return httpx.Response(200)
+                return httpx2.Response(500)
+            return httpx2.Response(200)
 
-        httpx2_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
+        respx_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
 
         response = client.chat.completions.with_raw_response.create(
             messages=[
@@ -994,22 +993,22 @@ class TestCerebras:
 
     @pytest.mark.parametrize("failures_before_success", [0, 2, 4])
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     def test_overwrite_retry_count_header(
-        self, client: Cerebras, failures_before_success: int, httpx2_mock: MockRouter
+        self, client: Cerebras, failures_before_success: int, respx_mock: MockRouter
     ) -> None:
         client = client.with_options(max_retries=4)
 
         nb_retries = 0
 
-        def retry_handler(_request: httpx.Request) -> httpx.Response:
+        def retry_handler(_request: httpx2.Request) -> httpx2.Response:
             nonlocal nb_retries
             if nb_retries < failures_before_success:
                 nb_retries += 1
-                return httpx.Response(500)
-            return httpx.Response(200)
+                return httpx2.Response(500)
+            return httpx2.Response(200)
 
-        httpx2_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
+        respx_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
 
         response = client.chat.completions.with_raw_response.create(
             messages=[
@@ -1058,23 +1057,23 @@ class TestCerebras:
             limits=httpx2.Limits(max_connections=100, max_keepalive_connections=20),
         )
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_follow_redirects(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    def test_follow_redirects(self, respx_mock: MockRouter, client: Cerebras) -> None:
         # Test that the default follow_redirects=True allows following redirects
-        httpx2_mock.post("/redirect").mock(
-            return_value=httpx.Response(302, headers={"Location": f"{base_url}/redirected"})
+        respx_mock.post("/redirect").mock(
+            return_value=httpx2.Response(302, headers={"Location": f"{base_url}/redirected"})
         )
-        httpx2_mock.get("/redirected").mock(return_value=httpx.Response(200, json={"status": "ok"}))
+        respx_mock.get("/redirected").mock(return_value=httpx2.Response(200, json={"status": "ok"}))
 
         response = client.post("/redirect", body={"key": "value"}, cast_to=httpx2.Response)
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
 
-    @pytest.mark.httpx2(base_url=base_url)
-    def test_follow_redirects_disabled(self, httpx2_mock: MockRouter, client: Cerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    def test_follow_redirects_disabled(self, respx_mock: MockRouter, client: Cerebras) -> None:
         # Test that follow_redirects=False prevents following redirects
-        httpx2_mock.post("/redirect").mock(
-            return_value=httpx.Response(302, headers={"Location": f"{base_url}/redirected"})
+        respx_mock.post("/redirect").mock(
+            return_value=httpx2.Response(302, headers={"Location": f"{base_url}/redirected"})
         )
 
         with pytest.raises(APIStatusError) as exc_info:
@@ -1087,19 +1086,19 @@ class TestCerebras:
 
 
 class TestAsyncCerebras:
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_raw_response(self, httpx2_mock: MockRouter, async_client: AsyncCerebras) -> None:
-        httpx2_mock.post("/foo").mock(return_value=httpx.Response(200, json={"foo": "bar"}))
+    @pytest.mark.respx(base_url=base_url)
+    async def test_raw_response(self, respx_mock: MockRouter, async_client: AsyncCerebras) -> None:
+        respx_mock.post("/foo").mock(return_value=httpx2.Response(200, json={"foo": "bar"}))
 
         response = await async_client.post("/foo", cast_to=httpx2.Response)
         assert response.status_code == 200
         assert isinstance(response, httpx2.Response)
         assert response.json() == {"foo": "bar"}
 
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_raw_response_for_binary(self, httpx2_mock: MockRouter, async_client: AsyncCerebras) -> None:
-        httpx2_mock.post("/foo").mock(
-            return_value=httpx.Response(200, headers={"Content-Type": "application/binary"}, content='{"foo": "bar"}')
+    @pytest.mark.respx(base_url=base_url)
+    async def test_raw_response_for_binary(self, respx_mock: MockRouter, async_client: AsyncCerebras) -> None:
+        respx_mock.post("/foo").mock(
+            return_value=httpx2.Response(200, headers={"Content-Type": "application/binary"}, content='{"foo": "bar"}')
         )
 
         response = await async_client.post("/foo", cast_to=httpx2.Response)
@@ -1562,9 +1561,9 @@ class TestAsyncCerebras:
             b"",
         ]
 
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_binary_content_upload(self, httpx2_mock: MockRouter, async_client: AsyncCerebras) -> None:
-        httpx2_mock.post("/upload").mock(side_effect=mirror_request_content)
+    @pytest.mark.respx(base_url=base_url)
+    async def test_binary_content_upload(self, respx_mock: MockRouter, async_client: AsyncCerebras) -> None:
+        respx_mock.post("/upload").mock(side_effect=mirror_request_content)
 
         file_content = b"Hello, this is a test file."
 
@@ -1606,11 +1605,11 @@ class TestAsyncCerebras:
             assert response.content == file_content
             assert counter.value == 1
 
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     async def test_binary_content_upload_with_body_is_deprecated(
-        self, httpx2_mock: MockRouter, async_client: AsyncCerebras
+        self, respx_mock: MockRouter, async_client: AsyncCerebras
     ) -> None:
-        httpx2_mock.post("/upload").mock(side_effect=mirror_request_content)
+        respx_mock.post("/upload").mock(side_effect=mirror_request_content)
 
         file_content = b"Hello, this is a test file."
 
@@ -1628,22 +1627,22 @@ class TestAsyncCerebras:
         assert response.request.headers["Content-Type"] == "application/octet-stream"
         assert response.content == file_content
 
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_basic_union_response(self, httpx2_mock: MockRouter, async_client: AsyncCerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    async def test_basic_union_response(self, respx_mock: MockRouter, async_client: AsyncCerebras) -> None:
         class Model1(BaseModel):
             name: str
 
         class Model2(BaseModel):
             foo: str
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, json={"foo": "bar"}))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, json={"foo": "bar"}))
 
         response = await async_client.get("/foo", cast_to=cast(Any, Union[Model1, Model2]))
         assert isinstance(response, Model2)
         assert response.foo == "bar"
 
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_union_response_different_types(self, httpx2_mock: MockRouter, async_client: AsyncCerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    async def test_union_response_different_types(self, respx_mock: MockRouter, async_client: AsyncCerebras) -> None:
         """Union of objects with the same field name using a different type"""
 
         class Model1(BaseModel):
@@ -1652,21 +1651,21 @@ class TestAsyncCerebras:
         class Model2(BaseModel):
             foo: str
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, json={"foo": "bar"}))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, json={"foo": "bar"}))
 
         response = await async_client.get("/foo", cast_to=cast(Any, Union[Model1, Model2]))
         assert isinstance(response, Model2)
         assert response.foo == "bar"
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, json={"foo": 1}))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, json={"foo": 1}))
 
         response = await async_client.get("/foo", cast_to=cast(Any, Union[Model1, Model2]))
         assert isinstance(response, Model1)
         assert response.foo == 1
 
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     async def test_non_application_json_content_type_for_json_data(
-        self, httpx2_mock: MockRouter, async_client: AsyncCerebras
+        self, respx_mock: MockRouter, async_client: AsyncCerebras
     ) -> None:
         """
         Response that sets Content-Type to something other than application/json but returns json data
@@ -1675,8 +1674,8 @@ class TestAsyncCerebras:
         class Model(BaseModel):
             foo: int
 
-        httpx2_mock.get("/foo").mock(
-            return_value=httpx.Response(
+        respx_mock.get("/foo").mock(
+            return_value=httpx2.Response(
                 200,
                 content=json.dumps({"foo": 2}),
                 headers={"Content-Type": "application/text"},
@@ -1802,12 +1801,12 @@ class TestAsyncCerebras:
             assert not test_client.is_closed()
         assert test_client.is_closed()
 
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_client_response_validation_error(self, httpx2_mock: MockRouter, async_client: AsyncCerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    async def test_client_response_validation_error(self, respx_mock: MockRouter, async_client: AsyncCerebras) -> None:
         class Model(BaseModel):
             foo: str
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, json={"foo": {"invalid": True}}))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, json={"foo": {"invalid": True}}))
 
         with pytest.raises(APIResponseValidationError) as exc:
             await async_client.get("/foo", cast_to=Model)
@@ -1820,12 +1819,12 @@ class TestAsyncCerebras:
                 base_url=base_url, api_key=api_key, _strict_response_validation=True, max_retries=cast(Any, None)
             )
 
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_received_text_for_expected_json(self, httpx2_mock: MockRouter) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    async def test_received_text_for_expected_json(self, respx_mock: MockRouter) -> None:
         class Model(BaseModel):
             name: str
 
-        httpx2_mock.get("/foo").mock(return_value=httpx.Response(200, text="my-custom-format"))
+        respx_mock.get("/foo").mock(return_value=httpx2.Response(200, text="my-custom-format"))
 
         strict_client = AsyncCerebras(base_url=base_url, api_key=api_key, _strict_response_validation=True)
 
@@ -1871,11 +1870,11 @@ class TestAsyncCerebras:
         assert calculated == pytest.approx(timeout, 0.5 * 0.875)  # pyright: ignore[reportUnknownMemberType]
 
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     async def test_retrying_timeout_errors_doesnt_leak(
-        self, httpx2_mock: MockRouter, async_client: AsyncCerebras
+        self, respx_mock: MockRouter, async_client: AsyncCerebras
     ) -> None:
-        httpx2_mock.post("/v1/chat/completions").mock(side_effect=httpx2.TimeoutException("Test timeout error"))
+        respx_mock.post("/v1/chat/completions").mock(side_effect=httpx2.TimeoutException("Test timeout error"))
 
         with pytest.raises(APITimeoutError):
             await async_client.chat.completions.with_streaming_response.create(
@@ -1895,11 +1894,11 @@ class TestAsyncCerebras:
         assert _get_open_connections(async_client) == 0
 
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     async def test_retrying_status_errors_doesnt_leak(
-        self, httpx2_mock: MockRouter, async_client: AsyncCerebras
+        self, respx_mock: MockRouter, async_client: AsyncCerebras
     ) -> None:
-        httpx2_mock.post("/v1/chat/completions").mock(return_value=httpx.Response(500))
+        respx_mock.post("/v1/chat/completions").mock(return_value=httpx2.Response(500))
 
         with pytest.raises(APIStatusError):
             await async_client.chat.completions.with_streaming_response.create(
@@ -1919,23 +1918,23 @@ class TestAsyncCerebras:
 
     @pytest.mark.parametrize("failures_before_success", [0, 2, 4])
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     @pytest.mark.asyncio
     async def test_retries_taken(
-        self, async_client: AsyncCerebras, failures_before_success: int, httpx2_mock: MockRouter
+        self, async_client: AsyncCerebras, failures_before_success: int, respx_mock: MockRouter
     ) -> None:
         client = async_client.with_options(max_retries=4)
 
         nb_retries = 0
 
-        def retry_handler(_request: httpx.Request) -> httpx.Response:
+        def retry_handler(_request: httpx2.Request) -> httpx2.Response:
             nonlocal nb_retries
             if nb_retries < failures_before_success:
                 nb_retries += 1
-                return httpx.Response(500)
-            return httpx.Response(200)
+                return httpx2.Response(500)
+            return httpx2.Response(200)
 
-        httpx2_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
+        respx_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
 
         response = await client.chat.completions.with_raw_response.create(
             messages=[
@@ -1956,22 +1955,22 @@ class TestAsyncCerebras:
 
     @pytest.mark.parametrize("failures_before_success", [0, 2, 4])
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     async def test_omit_retry_count_header(
-        self, async_client: AsyncCerebras, failures_before_success: int, httpx2_mock: MockRouter
+        self, async_client: AsyncCerebras, failures_before_success: int, respx_mock: MockRouter
     ) -> None:
         client = async_client.with_options(max_retries=4)
 
         nb_retries = 0
 
-        def retry_handler(_request: httpx.Request) -> httpx.Response:
+        def retry_handler(_request: httpx2.Request) -> httpx2.Response:
             nonlocal nb_retries
             if nb_retries < failures_before_success:
                 nb_retries += 1
-                return httpx.Response(500)
-            return httpx.Response(200)
+                return httpx2.Response(500)
+            return httpx2.Response(200)
 
-        httpx2_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
+        respx_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
 
         response = await client.chat.completions.with_raw_response.create(
             messages=[
@@ -1992,22 +1991,22 @@ class TestAsyncCerebras:
 
     @pytest.mark.parametrize("failures_before_success", [0, 2, 4])
     @mock.patch("cerebras.cloud.sdk._base_client.BaseClient._calculate_retry_timeout", _low_retry_timeout)
-    @pytest.mark.httpx2(base_url=base_url)
+    @pytest.mark.respx(base_url=base_url)
     async def test_overwrite_retry_count_header(
-        self, async_client: AsyncCerebras, failures_before_success: int, httpx2_mock: MockRouter
+        self, async_client: AsyncCerebras, failures_before_success: int, respx_mock: MockRouter
     ) -> None:
         client = async_client.with_options(max_retries=4)
 
         nb_retries = 0
 
-        def retry_handler(_request: httpx.Request) -> httpx.Response:
+        def retry_handler(_request: httpx2.Request) -> httpx2.Response:
             nonlocal nb_retries
             if nb_retries < failures_before_success:
                 nb_retries += 1
-                return httpx.Response(500)
-            return httpx.Response(200)
+                return httpx2.Response(500)
+            return httpx2.Response(200)
 
-        httpx2_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
+        respx_mock.post("/v1/chat/completions").mock(side_effect=retry_handler)
 
         response = await client.chat.completions.with_raw_response.create(
             messages=[
@@ -2060,23 +2059,23 @@ class TestAsyncCerebras:
             limits=httpx2.Limits(max_connections=100, max_keepalive_connections=20),
         )
 
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_follow_redirects(self, httpx2_mock: MockRouter, async_client: AsyncCerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    async def test_follow_redirects(self, respx_mock: MockRouter, async_client: AsyncCerebras) -> None:
         # Test that the default follow_redirects=True allows following redirects
-        httpx2_mock.post("/redirect").mock(
-            return_value=httpx.Response(302, headers={"Location": f"{base_url}/redirected"})
+        respx_mock.post("/redirect").mock(
+            return_value=httpx2.Response(302, headers={"Location": f"{base_url}/redirected"})
         )
-        httpx2_mock.get("/redirected").mock(return_value=httpx.Response(200, json={"status": "ok"}))
+        respx_mock.get("/redirected").mock(return_value=httpx2.Response(200, json={"status": "ok"}))
 
         response = await async_client.post("/redirect", body={"key": "value"}, cast_to=httpx2.Response)
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
 
-    @pytest.mark.httpx2(base_url=base_url)
-    async def test_follow_redirects_disabled(self, httpx2_mock: MockRouter, async_client: AsyncCerebras) -> None:
+    @pytest.mark.respx(base_url=base_url)
+    async def test_follow_redirects_disabled(self, respx_mock: MockRouter, async_client: AsyncCerebras) -> None:
         # Test that follow_redirects=False prevents following redirects
-        httpx2_mock.post("/redirect").mock(
-            return_value=httpx.Response(302, headers={"Location": f"{base_url}/redirected"})
+        respx_mock.post("/redirect").mock(
+            return_value=httpx2.Response(302, headers={"Location": f"{base_url}/redirected"})
         )
 
         with pytest.raises(APIStatusError) as exc_info:
